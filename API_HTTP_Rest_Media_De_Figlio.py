@@ -11,9 +11,20 @@ media_collection = db["media"]
 
 class MediaHandler(tornado.web.RequestHandler):
 
-    async def get(self):
+    async def get(self, id=None):
+
+        if id is not None:
+            studente = await media_collection.find_one({"_id": ObjectId(id)})
+            if studente:
+                studente["_id"] = str(studente["_id"])
+                self.write(studente)
+            else:
+                self.set_status(404)
+                self.write({"error": "Not found"})
+            return
+
         filter = {}
-        response = {}
+
         title = self.get_query_argument("title", None)
         category = self.get_query_argument("category", None)
         genre = self.get_query_argument("genre", None)
@@ -31,11 +42,17 @@ class MediaHandler(tornado.web.RequestHandler):
         if genre:
             filter["genre"] = genre
         if min_rating:
-            if 10 >= min_rating >= 1:
-                filter["rating"] = {"$gte": min_rating}
-            else:
+            try:
+                min_rating = int(min_rating)
+                if 10 >= min_rating >= 1:
+                    filter["rating"] = {"$gte": min_rating}
+                else:
+                    self.set_status(400)
+                    self.write({"error": "Rating non compreso tra 1 e 10"})
+                    return
+            except ValueError:
                 self.set_status(400)
-                self.write({"error": "Rating non compreso tra 1 e 10"})
+                self.write({"error": "Il valore rating non è un'intero"})
                 return
 
         studenti = await media_collection.find(filter).to_list()
@@ -45,7 +62,24 @@ class MediaHandler(tornado.web.RequestHandler):
         self.write({"totale": len(studenti), "studenti": studenti})
 
     async def post(self):
-        pass
+        dati = json.loads(self.request.body)
+
+        if "title" not in dati or "category" not in dati or "genre" not in dati:
+            self.set_status(400)
+            self.write({"errore": "servono titolo, categoria e genere"})
+            return
+
+        if type(dati["rating"]) is not int:
+            self.set_status(400)
+            self.write({"errore": "rating deve essere un numero intero"})
+            return
+
+        risultato = await media_collection.insert_one(dati)
+        dati["_id"] = str(risultato.inserted_id)
+
+        self.set_status(201)
+        self.set_header("Location", "/media/" + dati["_id"])
+        self.write(dati)
 
     async def put(self):
         pass
