@@ -1,4 +1,6 @@
 import asyncio
+from json import JSONDecodeError
+
 import tornado.web
 import tornado.escape
 import json
@@ -14,10 +16,10 @@ class MediaHandler(tornado.web.RequestHandler):
     async def get(self, id=None):
 
         if id is not None:
-            studente = await media_collection.find_one({"_id": ObjectId(id)})
-            if studente:
-                studente["_id"] = str(studente["_id"])
-                self.write(studente)
+            risultato= await media_collection.find_one({"_id": ObjectId(id)})
+            if risultato:
+                risultato["_id"] = str(risultato["_id"])
+                self.write(risultato)
             else:
                 self.set_status(404)
                 self.write({"error": "Not found"})
@@ -62,30 +64,59 @@ class MediaHandler(tornado.web.RequestHandler):
         self.write({"totale": len(studenti), "studenti": studenti})
 
     async def post(self):
-        dati = json.loads(self.request.body)
+        try:
+            dati = json.loads(self.request.body)
 
-        if "title" not in dati or "category" not in dati or "genre" not in dati:
+            if "title" not in dati or "category" not in dati or "genre" not in dati or "rating" not in dati:
+                self.set_status(400)
+                self.write({"errore": "servono titolo, categoria e genere"})
+                return
+
+            if type(dati["rating"]) is not int:
+                self.set_status(400)
+                self.write({"errore": "rating deve essere un numero intero"})
+                return
+
+            if dati["category"] not in ["film", "serie"]:
+                self.set_status(400)
+                self.write({"errore": "ctaegoria diversa da 'film' o 'serie'"})
+                return
+
+            risultato = await media_collection.insert_one(dati)
+            dati["_id"] = str(risultato.inserted_id)
+
+            self.set_status(201)
+            self.set_header("Location", "/media/" + dati["_id"])
+            self.write(dati)
+
+        except JSONDecodeError:
             self.set_status(400)
-            self.write({"errore": "servono titolo, categoria e genere"})
+            self.write({"errore": "json malformato"})
             return
 
-        if type(dati["rating"]) is not int:
+    async def put(self, id):
+        try:
+            dati = json.loads(self.request.body)
+
+            risultato = await media_collection.update_one({"_id": ObjectId(id)}, {"$set": dati})
+            if risultato.matched_count != 0:
+                self.set_status(202)
+            else:
+                self.set_status(404)
+                self.write({"error": "risorsa non trovata"})
+
+        except JSONDecodeError:
             self.set_status(400)
-            self.write({"errore": "rating deve essere un numero intero"})
+            self.write({"errore": "json malformato"})
             return
 
-        risultato = await media_collection.insert_one(dati)
-        dati["_id"] = str(risultato.inserted_id)
-
-        self.set_status(201)
-        self.set_header("Location", "/media/" + dati["_id"])
-        self.write(dati)
-
-    async def put(self):
-        pass
-
-    async def delete(self):
-        pass
+    async def delete(self, id):
+        risultato = await media_collection.delete_one({"_id": ObjectId(id)})
+        if risultato.deleted_count != 0:
+            self.set_status(204)
+        else:
+            self.set_status(404)
+            self.write({"error": "risorsa non trovata"})
 
 def make_app():
     return tornado.web.Application([
