@@ -79,7 +79,7 @@ class MediaHandler(tornado.web.RequestHandler):
 
             if dati["category"] not in ["film", "serie"]:
                 self.set_status(400)
-                self.write({"errore": "ctaegoria diversa da 'film' o 'serie'"})
+                self.write({"errore": "categoria diversa da 'film' o 'serie'"})
                 return
 
             risultato = await media_collection.insert_one(dati)
