@@ -57,11 +57,11 @@ class MediaHandler(tornado.web.RequestHandler):
                 self.write({"error": "Il valore rating non è un'intero"})
                 return
 
-        studenti = await media_collection.find(filter).to_list()
-        for studente in studenti:
-            studente["_id"] = str(studente["_id"])
+        media_db = await media_collection.find(filter).to_list()
+        for media in media_db:
+            media["_id"] = str(media["_id"])
 
-        self.write({"totale": len(studenti), "studenti": studenti})
+        self.write({"totale": len(media), "media": media_db})
 
     async def post(self):
         try:
